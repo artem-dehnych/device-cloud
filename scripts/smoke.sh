@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# End-to-end check of a running platform: a device can be registered, the
+# simulator's telemetry reaches the API, and the API rejects unauthenticated calls.
+#
+# Usage: scripts/smoke.sh <base-url> <api-key>
+set -euo pipefail
+
+if [ "$#" -ne 2 ]; then
+  echo "usage: $0 <base-url> <api-key>" >&2
+  exit 2
+fi
+BASE_URL="${1%/}"
+API_KEY="$2"
+DEVICE_ID="console-001"
+
+fail() {
+  echo "smoke: FAILED: $*" >&2
+  exit 1
+}
+
+# Prints the HTTP status; the body goes to $BODY_FILE.
+BODY_FILE="$(mktemp)"
+trap 'rm -f "$BODY_FILE"' EXIT
+status() {
+  local code
+  code="$(curl --silent --max-time 10 --output "$BODY_FILE" --write-out '%{http_code}' "$@")" || code="000"
+  echo "$code"
+}
+
+echo "smoke: waiting for $BASE_URL/health/ready"
+code=000
+for _ in $(seq 1 30); do
+  code="$(status "$BASE_URL/health/ready")"
+  [ "$code" = "200" ] && break
+  sleep 2
+done
+[ "$code" = "200" ] || fail "API not ready after 60 s (last status $code)"
+
+code="$(status "$BASE_URL/devices")"
+[ "$code" = "401" ] || fail "request without API key returned $code, expected 401"
+
+code="$(status -X POST "$BASE_URL/devices" \
+  -H "x-api-key: $API_KEY" -H 'content-type: application/json' \
+  -d "{\"deviceId\":\"$DEVICE_ID\",\"name\":\"Smoke test console\",\"firmwareVersion\":\"1.4.2\"}")"
+[ "$code" = "201" ] || [ "$code" = "409" ] || fail "registering $DEVICE_ID returned $code: $(cat "$BODY_FILE")"
+
+echo "smoke: waiting for telemetry of $DEVICE_ID"
+found=no
+for _ in $(seq 1 15); do
+  code="$(status -H "x-api-key: $API_KEY" "$BASE_URL/devices/$DEVICE_ID/telemetry?limit=1")"
+  if [ "$code" = "200" ] && grep -q '"recordedAt"' "$BODY_FILE"; then
+    found=yes
+    break
+  fi
+  sleep 2
+done
+[ "$found" = "yes" ] || fail "no telemetry for $DEVICE_ID after 30 s (last status $code: $(cat "$BODY_FILE"))"
+
+code="$(status -H "x-api-key: $API_KEY" "$BASE_URL/devices/$DEVICE_ID/aggregate")"
+[ "$code" = "200" ] || fail "aggregate returned $code: $(cat "$BODY_FILE")"
+count="$(grep -o '"count":[0-9]*' "$BODY_FILE" | cut -d: -f2 || true)"
+[ -n "$count" ] && [ "$count" -ge 1 ] || fail "aggregate count is '${count:-missing}', expected >= 1: $(cat "$BODY_FILE")"
+
+echo "smoke: OK ($DEVICE_ID, $count readings aggregated)"

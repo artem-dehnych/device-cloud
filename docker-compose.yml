@@ -1,0 +1,76 @@
+# Local stack: docker compose up -d --build && ./scripts/smoke.sh http://localhost:3000 local-dev-key
+name: device-cloud
+
+x-node-healthcheck: &node-healthcheck
+  interval: 5s
+  timeout: 3s
+  retries: 12
+  start_period: 5s
+
+services:
+  mongo:
+    image: mongo:8
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports:
+      - "15672:15672" # management UI, guest/guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 12
+
+  telemetry:
+    build:
+      context: .
+      dockerfile: apps/telemetry/Dockerfile
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      RABBITMQ_URL: amqp://rabbitmq:5672
+    ports:
+      - "3001:3001"
+    depends_on:
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      <<: *node-healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      TELEMETRY_GRPC_URL: telemetry:50051
+      API_KEY: ${API_KEY:-local-dev-key}
+    ports:
+      - "3000:3000"
+    depends_on:
+      mongo: { condition: service_healthy }
+      telemetry: { condition: service_healthy }
+    healthcheck:
+      <<: *node-healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  simulator:
+    build:
+      context: .
+      dockerfile: apps/device-simulator/Dockerfile
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      DEVICE_IDS: console-001,console-002
+      INTERVAL_MS: "2000"
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+volumes:
+  mongo-data:

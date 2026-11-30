@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+**/.next
+**/coverage
+.git
+.github
+.idea
+.claude
+.superpowers
+docs
+terraform
+k8s
+*.md
+.env*
+img.png
