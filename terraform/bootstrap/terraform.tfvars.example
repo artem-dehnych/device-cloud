@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project_id         = "my-project-id"
+project_number     = "123456789012"
+billing_account_id = "XXXXXX-XXXXXX-XXXXXX"
+budget_id          = "00000000-0000-0000-0000-000000000000"
+github_repository  = "owner/device-cloud"
