@@ -29,3 +29,9 @@ variable "gemini_model" {
   description = "Model the independent pull request reviewer runs on."
   type        = string
 }
+
+variable "billing_account_id" {
+  description = "Billing account ID, exposed to the plan workflow as a secret. Kept out of the repository."
+  type        = string
+  sensitive   = true
+}

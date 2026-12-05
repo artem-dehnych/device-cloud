@@ -31,6 +31,19 @@ output "tfstate_cluster_bucket" {
   value = google_storage_bucket.tfstate["cluster"].name
 }
 
+output "project_number" {
+  value = var.project_number
+}
+
+output "budget_id" {
+  value = var.budget_id
+}
+
+output "plan_environment" {
+  description = "GitHub environment whose approved jobs may use the plan identity."
+  value       = local.plan_environment
+}
+
 output "project_id" {
   value = var.project_id
 }

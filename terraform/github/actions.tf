@@ -4,6 +4,8 @@ locals {
   # Plain configuration, not secrets: none of these grants access by itself.
   actions_variables = {
     GCP_PROJECT_ID         = local.bootstrap.project_id
+    GCP_PROJECT_NUMBER     = local.bootstrap.project_number
+    BUDGET_ID              = local.bootstrap.budget_id
     GCP_REGION             = local.bootstrap.region
     GCP_ZONE               = "${local.bootstrap.region}-a"
     GKE_CLUSTER            = "device-cloud"
@@ -21,7 +23,13 @@ locals {
   }
 
   # Jobs in these environments wait for the owner's approval.
-  environments = ["tf-plan", "infra"]
+  #  - infra changes real infrastructure: main only.
+  #  - tf-plan is read-only and exists to review a change before it is
+  #    merged, so it may run from a pull request branch.
+  environments = {
+    infra                              = { main_only = true }
+    (local.bootstrap.plan_environment) = { main_only = false }
+  }
 }
 
 resource "github_actions_variable" "this" {
@@ -33,26 +41,36 @@ resource "github_actions_variable" "this" {
 }
 
 resource "github_repository_environment" "gated" {
-  for_each = toset(local.environments)
+  for_each = local.environments
 
   repository  = github_repository.this.name
-  environment = each.value
+  environment = each.key
 
   reviewers {
     users = [data.github_user.owner.id]
   }
 
-  # Only workflows running from main may use these environments.
-  deployment_branch_policy {
-    protected_branches     = false
-    custom_branch_policies = true
+  dynamic "deployment_branch_policy" {
+    for_each = each.value.main_only ? [1] : []
+    content {
+      protected_branches     = false
+      custom_branch_policies = true
+    }
   }
 }
 
 resource "github_repository_environment_deployment_policy" "main_only" {
-  for_each = toset(local.environments)
+  for_each = { for name, settings in local.environments : name => settings if settings.main_only }
 
   repository     = github_repository.this.name
   environment    = github_repository_environment.gated[each.key].environment
   branch_pattern = "main"
+}
+
+# Not a credential: it only identifies the billing account in the budget's
+# resource name. Stored as a secret so that it stays out of logs.
+resource "github_actions_secret" "billing_account_id" {
+  repository      = github_repository.this.name
+  secret_name     = "BILLING_ACCOUNT_ID"
+  plaintext_value = var.billing_account_id
 }

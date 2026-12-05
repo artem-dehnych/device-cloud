@@ -4,23 +4,26 @@
 # merges it: a `terraform plan` for the stacks that CI may plan, and a
 # reminder for the stacks that only the owner applies from their machine.
 #
-# Trust model. This workflow holds cloud credentials, so:
-#   - it is triggered by pull_request_target: its definition always comes
-#     from main, never from the pull request branch;
-#   - the identity provider in GCP only accepts tokens issued to this file
-#     on refs/heads/main (see terraform/bootstrap/wif.tf);
-#   - the plan job waits for the owner's approval (environment `tf-plan`),
-#     because planning executes provider code chosen by the pull request;
+# Trust model. This workflow reads real infrastructure, and because it runs
+# on pull_request its definition comes from the pull request branch. So the
+# access is tied to an approval, not to this file:
+#   - the plan job runs in the `tf-plan` environment and does not start
+#     until the owner approves it;
+#   - GCP only accepts the token of a job that runs in that environment
+#     (see terraform/bootstrap/wif.tf). A copy of this workflow that drops
+#     the environment to skip the approval gets no access at all;
 #   - the identity it uses (gh-plan) is read-only;
 #   - the job that runs pull request code cannot write to the repository,
-#     and the job that writes the comment never touches pull request code.
+#     and the job that writes the comment never touches pull request code;
+#   - pull requests from forks get no credentials.
+# Before approving a run, check whether the pull request changes this file.
 #
 # Formatting and validation need no credentials and run in ci.yml on every
 # pull request.
 name: tf-plan
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - "terraform/**"
@@ -32,9 +35,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Stacks CI is allowed to plan. bootstrap and github are applied by the
-  # owner locally; cluster state holds a secret the plan identity cannot read.
-  CI_STACKS: "platform"
+  # Stacks CI is allowed to plan. The github stack needs a repository-admin
+  # token, which is deliberately not stored anywhere; the cluster stack's
+  # state holds a secret the plan identity cannot read.
+  CI_STACKS: "bootstrap platform"
 
 jobs:
   changed:
@@ -89,6 +93,10 @@ jobs:
     env:
       TF_IN_AUTOMATION: "true"
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_project_number: ${{ vars.GCP_PROJECT_NUMBER }}
+      TF_VAR_billing_account_id: ${{ secrets.BILLING_ACCOUNT_ID }}
+      TF_VAR_budget_id: ${{ vars.BUDGET_ID }}
+      TF_VAR_github_repository: ${{ github.repository }}
       TF_VAR_region: ${{ vars.GCP_REGION }}
       TF_VAR_zone: ${{ vars.GCP_ZONE }}
       TF_VAR_cluster_name: ${{ vars.GKE_CLUSTER }}
@@ -96,11 +104,9 @@ jobs:
       TF_VAR_nodes_service_account: ${{ vars.SA_NODES }}
       TF_VAR_tfstate_bucket: ${{ vars.TFSTATE_BUCKET }}
     steps:
-      # The owner has approved this run, so the pull request's own Terraform
-      # code is checked out. The token is not kept on disk.
+      # The owner has approved this run. The repository token is not kept on disk.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
@@ -120,6 +126,11 @@ jobs:
           # The plan identity is read-only, so it cannot take the state lock.
           terraform plan -input=false -no-color -lock=false -detailed-exitcode > plan.txt 2>&1
           code=$?
+          # The plan ends up in a public comment; GitHub masks secrets in logs
+          # but not in files, so the billing account ID is removed here.
+          if [ -n "${TF_VAR_billing_account_id:-}" ]; then
+            sed -i "s/${TF_VAR_billing_account_id}/<billing-account>/g" plan.txt
+          fi
           cat plan.txt
           # 0 = no changes, 2 = changes; only 1 is a failure.
           [ "$code" -eq 1 ] && exit 1 || exit 0
@@ -143,7 +154,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      # No checkout here either: this job can write, so it never runs pull request code.
+      # No checkout: this job can write, so it never runs pull request code.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: plan-*
