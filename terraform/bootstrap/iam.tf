@@ -10,8 +10,16 @@ locals {
     plan = {
       account_id   = "gh-plan"
       display_name = "GitHub: terraform plan (read-only)"
-      workflow     = "tf-plan.yml"
-      roles        = ["roles/viewer"]
+      # Bound to the approval-gated environment instead of a workflow file on
+      # main, so a plan can be reviewed on the pull request before merging.
+      workflow = null
+      roles = [
+        "roles/viewer",
+        # Read IAM policies of buckets and service accounts (not in viewer).
+        "roles/iam.securityReviewer",
+        # Budgets and quotas are read through the project as quota project.
+        "roles/serviceusage.serviceUsageConsumer",
+      ]
     }
     deploy = {
       account_id   = "gh-deploy"
@@ -48,17 +56,33 @@ resource "google_service_account" "workflow" {
   depends_on = [google_project_service.enabled]
 }
 
-# Each service account can be impersonated only by its own workflow file on main.
+# Each service account can be impersonated only by its own workflow file on
+# main. The read-only plan identity is the exception: it is reachable from
+# any branch, but only by a job the owner approved in the `tf-plan` environment.
 resource "google_service_account_iam_member" "workflow" {
   for_each = local.workflow_identities
 
   service_account_id = google_service_account.workflow[each.key].name
   role               = "roles/iam.workloadIdentityUser"
-  member = join("/", [
+  member = each.value.workflow == null ? join("/", [
+    "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}",
+    "subject",
+    local.plan_subject,
+    ]) : join("/", [
     "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}",
     "attribute.workflow",
     "${var.github_repository}/.github/workflows/${each.value.workflow}@refs/heads/main",
   ])
+}
+
+# Lets the plan identity read the budget, so this stack can be planned in CI.
+resource "google_billing_account_iam_member" "plan_reads_budget" {
+  billing_account_id = var.billing_account_id
+  role               = "roles/billing.viewer"
+  member             = google_service_account.workflow["plan"].member
+
+  # Billing account policies are read and written through the Cloud Billing API.
+  depends_on = [google_project_service.enabled]
 }
 
 resource "google_project_iam_member" "workflow" {

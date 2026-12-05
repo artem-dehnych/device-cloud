@@ -1,0 +1,5 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+github_owner   = "owner"
+tfstate_bucket = "my-project-id-tfstate"
+gemini_model   = "gemini-model-id"
+billing_account_id = "XXXXXX-XXXXXX-XXXXXX"

@@ -1,0 +1,34 @@
+name: Agent task
+description: A task the coding agent implements after the owner adds the `agent` label.
+title: "<what should change>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The agent reads this issue as its whole brief. Be concrete: it will not ask questions,
+        it will either open a pull request or comment here that the criteria cannot be met.
+  - type: textarea
+    id: what
+    attributes:
+      label: What to do
+      description: The change, in plain words. Name the service and the endpoint or behaviour.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checkable statements. Include status codes, limits, and error cases.
+      placeholder: |
+        - `GET /devices/:id/...` returns 200 with ...
+        - an unknown device returns 404
+        - covered by unit and HTTP tests
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What the agent must not touch or add.
+    validations:
+      required: true
