@@ -1,7 +1,7 @@
 locals {
   # Token subject of a job that runs in the `tf-plan` environment.
   plan_environment = "tf-plan"
-  plan_subject     = "repo:${var.github_repository}:environment:${local.plan_environment}"
+  plan_subject     = "${var.github_oidc_subject_prefix}:environment:${local.plan_environment}"
 }
 
 # GitHub Actions authenticate with short-lived OIDC tokens. No service

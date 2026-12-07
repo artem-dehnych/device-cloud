@@ -29,3 +29,8 @@ variable "budget_id" {
   description = "ID of the budget that was created by hand and is imported here."
   type        = string
 }
+
+variable "github_oidc_subject_prefix" {
+  description = "Start of the OIDC token subject for this repository. Repositories with immutable subjects include the owner and repository IDs: repo:<owner>@<owner id>/<name>@<repository id>. Read it with: gh api repos/<owner>/<name>/actions/oidc/customization/sub"
+  type        = string
+}
