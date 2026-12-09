@@ -1,0 +1,120 @@
+# The coding agent. The owner labels an issue `agent`; Claude Code implements
+# it on a fresh branch and this workflow opens the pull request.
+#
+# Trust model.
+#   - Only the owner can start it: the job checks who added the label.
+#   - The agent edits files and runs the project's checks. It has no git push
+#     and no GitHub CLI: committing, pushing and opening the pull request are
+#     plain steps below, so what leaves the runner does not depend on what the
+#     model decided to do.
+#   - The job token is read-only. Writes use the Claude GitHub App token, which
+#     cannot modify workflow files and cannot bypass the rules on main.
+#   - `id-token: write` exists only so the action can obtain that App token.
+#     No GCP service account is bound to this workflow, so the same token
+#     opens nothing in the cloud (see terraform/bootstrap/iam.tf).
+#   - The pull request then goes through the same checks, the AI review and
+#     the owner's approval as any other. The agent cannot merge.
+name: agent
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: agent-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  implement:
+    name: implement issue
+    if: github.event.label.name == 'agent' && github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ISSUE: ${{ github.event.issue.number }}
+      BRANCH: agent/issue-${{ github.event.issue.number }}
+    steps:
+      # The job token is not left on disk for the agent's session.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Start the agent's branch
+        run: git switch -c "$BRANCH"
+
+      - name: Run Claude Code
+        id: claude
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            You are implementing issue #${{ github.event.issue.number }} of ${{ github.repository }}.
+            Follow CLAUDE.md. The issue is your whole brief; nobody will answer questions.
+
+            Title: ${{ github.event.issue.title }}
+
+            ${{ github.event.issue.body }}
+
+            ---
+            When you are done, do exactly one of these and then stop:
+            - The acceptance criteria are met and `npm run lint`, `npm run typecheck`
+              and `npm test` pass: write the pull request description to
+              `.agent-output/pr-body.md`, following the open-pull-request skill.
+            - The criteria cannot be met: undo your edits and explain why in
+              `.agent-output/blocked.md`.
+            Do not commit, push or call the GitHub API. The workflow does that.
+          claude_args: |
+            --model ${{ vars.CLAUDE_MODEL }}
+            --allowedTools "Bash(npm run lint),Bash(npm run typecheck),Bash(npm test),Bash(npm run build)"
+            --disallowedTools "Bash(git push:*),Bash(git commit:*),Bash(gh:*),WebFetch,WebSearch"
+
+      # Everything below is deterministic. The App token makes the pull request
+      # start ci.yml; one opened with the job token would not.
+      - name: Publish the result
+        env:
+          GH_TOKEN: ${{ steps.claude.outputs.github_token }}
+        run: |
+          set -euo pipefail
+          out=.agent-output
+          say() { gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$1"; }
+
+          if [ -f "$out/blocked.md" ]; then
+            { echo "The agent did not open a pull request:"; echo; cat "$out/blocked.md"; } > "$RUNNER_TEMP/msg.md"
+            say "$RUNNER_TEMP/msg.md"
+            exit 0
+          fi
+
+          body="$RUNNER_TEMP/pr-body.md"
+          if [ -f "$out/pr-body.md" ]; then cp "$out/pr-body.md" "$body"; else : > "$body"; fi
+          rm -rf "$out"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The agent finished without changing any file. See the workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/msg.md"
+            say "$RUNNER_TEMP/msg.md"
+            exit 1
+          fi
+
+          # The agent may not change the pipeline or its own rules.
+          protected="$(git diff --cached --name-only | grep -E '^(\.github/|\.claude/|CLAUDE\.md$)' || true)"
+          if [ -n "$protected" ]; then
+            { echo "The agent changed files it is not allowed to change, so nothing was pushed:"; echo; echo '```'; echo "$protected"; echo '```'; } > "$RUNNER_TEMP/msg.md"
+            say "$RUNNER_TEMP/msg.md"
+            exit 1
+          fi
+
+          grep -q "Closes #$ISSUE" "$body" || printf '\nCloses #%s\n' "$ISSUE" >> "$body"
+          git -c user.name='claude[bot]' -c user.email='41898282+claude[bot]@users.noreply.github.com' \
+            commit -q -m "agent: implement #$ISSUE" -m "$(gh issue view "$ISSUE" --repo "$GITHUB_REPOSITORY" --json title --jq .title)"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "$(gh issue view "$ISSUE" --repo "$GITHUB_REPOSITORY" --json title --jq .title)" \
+            --body-file "$body"
