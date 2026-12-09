@@ -124,7 +124,7 @@ jobs:
         run: |
           set -uo pipefail
           terraform init -input=false -no-color -backend-config="bucket=${{ vars.TFSTATE_BUCKET }}" > init.log 2>&1 \
-            || { cat init.log; cp init.log plan.txt; exit 1; }
+            || { cat init.log; cp init.log "plan-${{ matrix.stack }}.txt"; exit 1; }
           # The plan identity is read-only, so it cannot take the state lock.
           terraform plan -input=false -no-color -lock=false -detailed-exitcode > plan.txt 2>&1
           code=$?
@@ -134,6 +134,8 @@ jobs:
             sed -i "s/${TF_VAR_billing_account_id}/<billing-account>/g" plan.txt
           fi
           cat plan.txt
+          # A name of its own, so plans of several stacks can share a directory.
+          cp plan.txt "plan-${{ matrix.stack }}.txt"
           # 0 = no changes, 2 = changes; only 1 is a failure.
           [ "$code" -eq 1 ] && exit 1 || exit 0
       - name: Keep the plan for the comment job
@@ -141,7 +143,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plan-${{ matrix.stack }}
-          path: terraform/${{ matrix.stack }}/plan.txt
+          path: terraform/${{ matrix.stack }}/plan-${{ matrix.stack }}.txt
           if-no-files-found: ignore
           retention-days: 7
 
@@ -161,6 +163,8 @@ jobs:
         with:
           pattern: plan-*
           path: plans
+          # One flat directory, whether one stack was planned or several.
+          merge-multiple: true
       - name: Write or update the pull request comment
         env:
           GH_TOKEN: ${{ github.token }}
@@ -179,7 +183,7 @@ jobs:
             echo "For commit \`${HEAD_SHA:0:7}\`."
             echo
             for stack in $(jq -r '.[]' <<<"$CI_CHANGED"); do
-              file="plans/plan-$stack/plan.txt"
+              file="plans/plan-$stack.txt"
               if [ -f "$file" ]; then
                 summary="$(grep -E '^(Plan:|No changes\.|Error:)' "$file" | head -1 || true)"
                 echo "<details><summary><b>$stack</b>: ${summary:-see output}</summary>"
