@@ -1,0 +1,48 @@
+---
+name: change-queue-consumer
+description: Use when an issue changes how apps/telemetry consumes, validates or stores RabbitMQ messages.
+---
+
+# Change the queue consumer
+
+Messages arrive on the topic exchange `telemetry` with the key
+`device.<deviceId>.telemetry`, in the durable queue `telemetry.ingest`.
+
+## Where things go
+
+- Message shape and limits: `apps/telemetry/src/ingest/telemetry-message.ts`
+  (`parseTelemetryMessage`). This is the only place that validates a message.
+- Decision per message: `ingest.service.ts` returns `ack`, `reject` or `requeue`.
+- Talking to the broker: `ingest.consumer.ts` (`settle`). Keep it free of rules.
+- Storage: `apps/telemetry/src/storage`.
+
+## The three outcomes, which must stay true
+
+| Situation | Outcome |
+|---|---|
+| Valid and stored | `ack` |
+| Invalid message | `reject`, not requeued: it would fail forever |
+| Storage failed | `requeue`: the message is fine, the database is not |
+
+A handler never throws. An exception here would drop the channel.
+
+## Tests you must write first
+
+- `telemetry-message.spec.ts`: the new field or limit, with its boundary values
+  and a case just outside each boundary.
+- `ingest.service.spec.ts`: the outcome for the new situation.
+- `ingest.consumer.spec.ts` only if the ack/nack calls themselves change.
+
+## A change to the message shape touches more than the consumer
+
+The simulator (`apps/device-simulator/src/reading.ts`), the stored schema
+(`storage/telemetry.schema.ts`) and the API's `Reading` type
+(`apps/api/src/telemetry/telemetry.ports.ts`) describe the same message. A new
+field must be optional on the way in, because devices in the field keep
+sending the old shape.
+
+## Common mistakes
+
+- Requeueing an invalid message, which creates an endless redelivery loop.
+- Making a new field required and so rejecting every existing device.
+- Changing the queue or exchange name: the deployed simulator still uses the old one.
