@@ -1,0 +1,7 @@
+# Changes to the delivery pipeline, the infrastructure and the agent's own
+# rules are reviewed by the owner, whoever (or whatever) proposes them.
+/.github/    @artem-dehnych
+/terraform/  @artem-dehnych
+/k8s/        @artem-dehnych
+/.claude/    @artem-dehnych
+/CLAUDE.md   @artem-dehnych
