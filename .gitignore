@@ -30,3 +30,6 @@ npm-debug.log*
 
 # local agent settings
 .claude/settings.local.json
+
+# written by the agent for its workflow, never committed
+.agent-output/
