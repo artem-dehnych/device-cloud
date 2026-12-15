@@ -3,9 +3,3 @@ github_owner   = "owner"
 tfstate_bucket = "my-project-id-tfstate"
 gemini_model   = "gemini-model-id"
 billing_account_id = "XXXXXX-XXXXXX-XXXXXX"
-enable_rulesets = true
-
-# Claude Console → Settings → Workload identity. Identifiers, not secrets.
-anthropic_organization_id    = "00000000-0000-0000-0000-000000000000"
-anthropic_federation_rule_id = "fdrl_..."
-anthropic_service_account_id = "svac_..."

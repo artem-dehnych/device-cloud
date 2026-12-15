@@ -22,16 +22,6 @@ locals {
     GEMINI_MODEL           = var.gemini_model
   }
 
-  # Identifiers of the Claude API federation rule the agent signs in with.
-  # Not credentials. Left out until the rule exists in the Claude Console.
-  anthropic_variables = {
-    for name, value in {
-      ANTHROPIC_ORGANIZATION_ID    = var.anthropic_organization_id
-      ANTHROPIC_FEDERATION_RULE_ID = var.anthropic_federation_rule_id
-      ANTHROPIC_SERVICE_ACCOUNT_ID = var.anthropic_service_account_id
-    } : name => value if value != ""
-  }
-
   # Jobs in these environments wait for the owner's approval.
   #  - infra changes real infrastructure: main only.
   #  - tf-plan is read-only and exists to review a change before it is
@@ -43,7 +33,7 @@ locals {
 }
 
 resource "github_actions_variable" "this" {
-  for_each = merge(local.actions_variables, local.anthropic_variables)
+  for_each = local.actions_variables
 
   repository    = github_repository.this.name
   variable_name = each.key
