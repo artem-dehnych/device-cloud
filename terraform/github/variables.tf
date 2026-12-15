@@ -35,3 +35,21 @@ variable "billing_account_id" {
   type        = string
   sensitive   = true
 }
+
+variable "anthropic_organization_id" {
+  description = "Claude Console organization UUID the agent's federation rule belongs to."
+  type        = string
+  default     = ""
+}
+
+variable "anthropic_federation_rule_id" {
+  description = "Claude API workload identity federation rule (fdrl_...) that accepts the agent workflow."
+  type        = string
+  default     = ""
+}
+
+variable "anthropic_service_account_id" {
+  description = "Claude Console service account (svac_...) the agent acts as."
+  type        = string
+  default     = ""
+}

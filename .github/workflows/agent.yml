@@ -9,9 +9,11 @@
 #     model decided to do.
 #   - The job token is read-only. Writes use the Claude GitHub App token, which
 #     cannot modify workflow files and cannot bypass the rules on main.
-#   - `id-token: write` exists only so the action can obtain that App token.
-#     No GCP service account is bound to this workflow, so the same token
-#     opens nothing in the cloud (see terraform/bootstrap/iam.tf).
+#   - No static credential: the job's GitHub OIDC token (`id-token: write`)
+#     is exchanged for the App token and for short-lived Claude API access.
+#     The Claude side only accepts this workflow on main. No GCP service
+#     account is bound to it, so the same token opens nothing in the cloud
+#     (see terraform/bootstrap/iam.tf).
 #   - The pull request then goes through the same checks, the AI review and
 #     the owner's approval as any other. The agent cannot merge.
 name: agent
@@ -55,7 +57,12 @@ jobs:
         id: claude
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # No API key or token is stored anywhere: the Claude API exchanges
+          # this job's GitHub OIDC token for a short-lived one. These three
+          # values are identifiers, not credentials.
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
           prompt: |
             You are implementing issue #${{ github.event.issue.number }} of ${{ github.repository }}.
             Follow CLAUDE.md. The issue is your whole brief; nobody will answer questions.
