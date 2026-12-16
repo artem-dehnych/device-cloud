@@ -81,6 +81,9 @@ resource "github_repository_ruleset" "main_approval" {
       # setting lets a workflow token approve them. Only a code owner's
       # approval counts here, and CODEOWNERS names the owner for every path.
       require_code_owner_review = true
+      # The approval covers the commit that was read: a later push drops it.
+      dismiss_stale_reviews_on_push = true
+      require_last_push_approval    = true
     }
   }
 }
