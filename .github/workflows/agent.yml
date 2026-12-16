@@ -18,22 +18,50 @@ name: agent
 on:
   issues:
     types: [labeled]
+  # Retry for an issue whose run failed: Actions -> agent -> Run workflow, or
+  # `gh workflow run agent.yml -f issue=<N>`. The label is not touched.
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to implement
+        required: true
+        type: number
 
 permissions: {}
 
 concurrency:
-  group: agent-${{ github.event.issue.number }}
+  group: agent-${{ github.event.issue.number || inputs.issue }}
   cancel-in-progress: false
+
+env:
+  ISSUE: ${{ github.event.issue.number || inputs.issue }}
 
 jobs:
   implement:
     name: implement issue
-    if: github.event.label.name == 'agent' && github.event.sender.login == github.repository_owner
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
+      (github.event.label.name == 'agent' && github.event.sender.login == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
+      issues: read
     steps:
+      # Read through the API, so a manual retry sees the same text as a label run.
+      - name: Read the issue
+        id: issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          eof="EOF_$(openssl rand -hex 16)"
+          {
+            echo "text<<$eof"
+            gh issue view "$ISSUE" --json title,body --jq '"Title: " + .title + "\n\n" + .body'
+            echo "$eof"
+          } >> "$GITHUB_OUTPUT"
       # The job token is not left on disk for the agent's session.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,12 +80,10 @@ jobs:
           # OIDC token to sign in as the Claude GitHub App.
           github_token: ${{ github.token }}
           prompt: |
-            You are implementing issue #${{ github.event.issue.number }} of ${{ github.repository }}.
+            You are implementing issue #${{ env.ISSUE }} of ${{ github.repository }}.
             Follow CLAUDE.md. The issue is your whole brief; nobody will answer questions.
 
-            Title: ${{ github.event.issue.title }}
-
-            ${{ github.event.issue.body }}
+            ${{ steps.issue.outputs.text }}
 
             ---
             When you are done, do exactly one of these and then stop:
@@ -105,8 +131,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      ISSUE: ${{ github.event.issue.number }}
-      BRANCH: agent/issue-${{ github.event.issue.number }}
+      BRANCH: agent/issue-${{ github.event.issue.number || inputs.issue }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,6 +156,12 @@ jobs:
           fi
           if [ "$IMPLEMENT" != "success" ] || [ ! -s "$RESULT/change.patch" ]; then
             echo "The agent run ended without a change to publish (result: \`$IMPLEMENT\`). See $RUN_URL" > "$msg"
+            say; exit 1
+          fi
+
+          # A retry never overwrites an earlier attempt.
+          if git ls-remote --exit-code origin "refs/heads/$BRANCH" > /dev/null; then
+            echo "Branch \`$BRANCH\` already exists from an earlier run, so nothing was pushed. Delete it to retry. See $RUN_URL" > "$msg"
             say; exit 1
           fi
 
