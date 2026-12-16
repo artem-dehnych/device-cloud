@@ -1,3 +1,8 @@
+# Every change needs the owner's review. The main-approval ruleset requires a
+# code owner's approval, so an approval from a bot or a workflow token does
+# not count.
+*            @artem-dehnych
+
 # Changes to the delivery pipeline, the infrastructure and the agent's own
 # rules are reviewed by the owner, whoever (or whatever) proposes them.
 /.github/    @artem-dehnych

@@ -51,8 +51,8 @@ resource "github_repository_ruleset" "main_checks" {
 # Ruleset B: one approving review. GitHub does not let an author approve their
 # own pull request and the owner is the only human here, so the owner may
 # bypass this ruleset, on pull requests only. The effect: the agent's pull
-# requests cannot merge without the owner's approval, and the agent cannot
-# approve its own.
+# requests cannot merge without the owner's approval, and neither the agent
+# nor any workflow can supply that approval.
 resource "github_repository_ruleset" "main_approval" {
   count = var.enable_rulesets ? 1 : 0
 
@@ -77,6 +77,10 @@ resource "github_repository_ruleset" "main_approval" {
   rules {
     pull_request {
       required_approving_review_count = 1
+      # Workflows may open pull requests (see actions.tf), and the same GitHub
+      # setting lets a workflow token approve them. Only a code owner's
+      # approval counts here, and CODEOWNERS names the owner for every path.
+      require_code_owner_review = true
     }
   }
 }
