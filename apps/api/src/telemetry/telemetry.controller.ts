@@ -24,6 +24,16 @@ export class TelemetryController {
     return this.reader.latest(id, limit);
   }
 
+  @Get('telemetry/latest')
+  async latestReading(@Param('id') id: string): Promise<Reading> {
+    await this.requireDevice(id);
+    const [newest] = await this.reader.latest(id, 1);
+    if (!newest) {
+      throw new NotFoundException({ message: 'no telemetry yet' });
+    }
+    return newest;
+  }
+
   @Get('aggregate')
   async aggregate(@Param('id') id: string): Promise<Aggregate> {
     await this.requireDevice(id);
