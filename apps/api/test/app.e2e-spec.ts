@@ -46,6 +46,7 @@ describe('api (HTTP)', () => {
   let devices: InMemoryDevices;
   let limits: number[];
   let aggregates: TelemetryAggregates;
+  let readings: Reading[];
 
   const registration = { deviceId: 'console-001', name: 'Living room console', firmwareVersion: '1.4.2' };
   const http = () => request(app.getHttpServer());
@@ -54,13 +55,14 @@ describe('api (HTTP)', () => {
   beforeEach(async () => {
     devices = new InMemoryDevices();
     limits = [];
+    readings = [reading(3), reading(2)];
     aggregates = {
       aggregate: async (deviceId) => ({ deviceId, count: 3, avgTemperatureC: 45, minBatteryPct: 70, lastRecordedAt: '2026-11-30T10:00:04.000Z' }),
     };
     const reader: TelemetryReader = {
       latest: async (_deviceId, limit) => {
         limits.push(limit);
-        return [reading(3), reading(2)];
+        return readings.slice(0, limit);
       },
     };
     const providers = [
@@ -157,6 +159,29 @@ describe('api (HTTP)', () => {
 
     it('answers 404 for telemetry of an unknown device', async () => {
       await authed('get', '/devices/console-404/telemetry').expect(404);
+    });
+
+    it('returns the newest reading alone', async () => {
+      const response = await authed('get', '/devices/console-001/telemetry/latest').expect(200);
+      expect(response.body).toEqual(reading(3));
+      expect(limits).toEqual([1]);
+    });
+
+    it('answers 404 for the latest reading of an unknown device', async () => {
+      const response = await authed('get', '/devices/console-404/telemetry/latest').expect(404);
+      expect(response.body.message).toBe('device console-404 not found');
+      expect(limits).toEqual([]);
+    });
+
+    it('answers 404 "no telemetry yet" for a device without readings', async () => {
+      readings = [];
+      const response = await authed('get', '/devices/console-001/telemetry/latest').expect(404);
+      expect(response.body).toEqual({ message: 'no telemetry yet' });
+    });
+
+    it('rejects a request for the latest reading without an API key', async () => {
+      await http().get('/devices/console-001/telemetry/latest').expect(401);
+      expect(limits).toEqual([]);
     });
 
     it('returns the aggregate computed by the telemetry service', async () => {
