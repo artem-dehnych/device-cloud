@@ -12,7 +12,8 @@
 #   - Only the owner can start it: the job checks who added the label.
 #   - The job token cannot modify workflow files or bypass the rules on main.
 #     The pull request goes through the same checks, the AI review and the
-#     owner's approval as any other. The agent cannot merge.
+#     owner's approval as any other. Its checks do not even start until the
+#     owner allows them on the pull request. The agent cannot merge.
 name: agent
 
 on:
@@ -127,7 +128,6 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -183,7 +183,6 @@ jobs:
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m "agent: $title" -m "Implements #$ISSUE. Written by Claude Code in $RUN_URL"
           git push origin "HEAD:refs/heads/$BRANCH"
+          # GitHub holds the checks of a pull request opened with the job token
+          # until the owner presses "Approve and run workflows" on it.
           gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$body"
-          # A pull request opened with the job token starts no workflow, so
-          # the checks are started here, on the same commit.
-          gh workflow run ci.yml --ref "$BRANCH"
