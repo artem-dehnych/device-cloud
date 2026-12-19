@@ -6,16 +6,12 @@ name: ci
 on:
   pull_request:
     branches: [main]
-  # The agent's pull request is opened with the job token, and GitHub starts
-  # no pull_request workflow for those. agent.yml starts this one on the
-  # agent's branch instead; the checks land on the same commit.
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -62,7 +58,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 \
             git /repo --redact --no-banner \
-            --log-opts="origin/${{ github.base_ref || 'main' }}..HEAD"
+            --log-opts="origin/${{ github.base_ref }}..HEAD"
 
   terraform-validate:
     runs-on: ubuntu-latest
