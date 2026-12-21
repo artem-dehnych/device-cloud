@@ -38,6 +38,7 @@ LOCAL_PORT=18080
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"
 FORWARD_PID=""
+# shellcheck disable=SC2329  # called by the trap below
 cleanup() {
   if [ -n "$FORWARD_PID" ]; then kill "$FORWARD_PID" 2>/dev/null || true; fi
   rm -rf "$WORK"
