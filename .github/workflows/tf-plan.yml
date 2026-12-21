@@ -126,8 +126,10 @@ jobs:
           terraform init -input=false -no-color -backend-config="bucket=${{ vars.TFSTATE_BUCKET }}" > init.log 2>&1 \
             || { cat init.log; cp init.log "plan-${{ matrix.stack }}.txt"; exit 1; }
           # The plan identity is read-only, so it cannot take the state lock.
-          terraform plan -input=false -no-color -lock=false -detailed-exitcode > plan.txt 2>&1
-          code=$?
+          # The step's shell exits on the first failing command, and a plan
+          # with changes "fails" with code 2, so the code is caught here.
+          code=0
+          terraform plan -input=false -no-color -lock=false -detailed-exitcode > plan.txt 2>&1 || code=$?
           # The plan ends up in a public comment; GitHub masks secrets in logs
           # but not in files, so the billing account ID is removed here.
           if [ -n "${TF_VAR_billing_account_id:-}" ]; then
