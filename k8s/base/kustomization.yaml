@@ -1,0 +1,28 @@
+# The application's deployments and services. The namespace, the databases
+# and the `app-secrets` secret come from terraform/cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: device-cloud
+
+resources:
+  - api.yaml
+  - telemetry.yaml
+  - simulator.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: device-cloud
+
+# Placeholders. The deploy workflow points each name at the image it has just
+# built: `kustomize edit set image api=<registry>/api:<commit>`.
+images:
+  - name: api
+    newName: registry.invalid/device-cloud/api
+    newTag: unset
+  - name: telemetry
+    newName: registry.invalid/device-cloud/telemetry
+    newTag: unset
+  - name: simulator
+    newName: registry.invalid/device-cloud/simulator
+    newTag: unset
