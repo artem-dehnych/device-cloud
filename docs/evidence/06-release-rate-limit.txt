@@ -1,0 +1,23 @@
+# deploy.yml: release of the rate limit (#16) with the fixes #17-#19
+# Run: https://github.com/artem-dehnych/device-cloud/actions/runs/52349784445
+# Excerpt of the job log; nothing else is edited.
+
+deploy: revisions before: api=9 telemetry=7 simulator=7
+deploy: applying tag 39739f131a2453659e174821526ff1c948457afb to namespace device-cloud (FAIL_READINESS=false)
+deployment.apps/api configured
+deployment.apps/simulator configured
+deployment.apps/telemetry configured
+Waiting for deployment "api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "api" rollout to finish: 1 old replicas are pending termination...
+deployment "api" successfully rolled out
+deployment "telemetry" successfully rolled out
+deployment "simulator" successfully rolled out
+smoke: waiting for http://localhost:18080/health/ready
+smoke: waiting for telemetry of console-001
+smoke: waiting for the aggregate of console-001
+smoke: OK (console-001, 5755 readings aggregated)
+deploy: RELEASED 39739f131a2453659e174821526ff1c948457afb

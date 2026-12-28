@@ -16,6 +16,8 @@ on:
       - apps/**
       - proto/**
       - k8s/**
+      - scripts/deploy.sh
+      - scripts/smoke.sh
       - package-lock.json
   workflow_dispatch:
     inputs:

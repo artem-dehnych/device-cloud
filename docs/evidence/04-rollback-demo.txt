@@ -1,0 +1,34 @@
+# deploy.yml with simulate_failure=true: the new api pod runs but never becomes ready, and the release is rolled back
+# Run: https://github.com/artem-dehnych/device-cloud/actions/runs/52353534445
+# Excerpt of the job log; nothing else is edited. Events of other pods are left out.
+#
+# An earlier attempt (run 52315909735) was rolled back too, but its new pod was
+# Pending for lack of CPU, so it did not show the readiness check. See 05.
+
+deploy: revisions before: api=10 telemetry=8 simulator=8
+deploy: applying tag 39739f131a2453659e174821526ff1c948457afb to namespace device-cloud (FAIL_READINESS=true)
+error: deployment "api" exceeded its progress deadline
+deployment "telemetry" successfully rolled out
+deployment "simulator" successfully rolled out
+deploy: release 39739f131a2453659e174821526ff1c948457afb is not healthy
+NAME                         READY   STATUS    RESTARTS        AGE     IP           NODE                                  NOMINATED NODE   READINESS GATES
+api-69b4b4c76c-2phz7         0/1     Running   0               2m1s    10.20.1.16   gke-device-cloud-spot-4a3e2f8f-0l1q   <none>           <none>
+api-766db89f94-pjnr9         1/1     Running   0               22m     10.20.1.14   gke-device-cloud-spot-4a3e2f8f-0l1q   <none>           <none>
+api-766db89f94-trkj9         1/1     Running   0               22m     10.20.1.15   gke-device-cloud-spot-4a3e2f8f-0l1q   <none>           <none>
+mongodb-0                    1/1     Running   0               3h37m   10.20.1.5    gke-device-cloud-spot-4a3e2f8f-0l1q   <none>           <none>
+rabbitmq-0                   1/1     Running   1 (3h37m ago)   3h37m   10.20.1.6    gke-device-cloud-spot-4a3e2f8f-0l1q   <none>           <none>
+simulator-74f5b7c75b-kfll4   1/1     Running   0               22m     10.20.0.25   gke-device-cloud-spot-4a3e2f8f-4cqj   <none>           <none>
+telemetry-6ff864fdf8-tpm8h   1/1     Running   0               22m     10.20.0.26   gke-device-cloud-spot-4a3e2f8f-4cqj   <none>           <none>
+119s        Warning   Unhealthy          pod/api-69b4b4c76c-2phz7         Readiness probe failed: Get "http://10.20.1.16:3000/health/ready": dial tcp 10.20.1.16:3000: connect: connection refused
+10s         Warning   Unhealthy          pod/api-69b4b4c76c-2phz7         Readiness probe failed: HTTP probe failed with statuscode: 503
+deploy: rolling back api to revision 10
+deployment.apps/api rolled back
+deployment "api" successfully rolled out
+deployment "telemetry" successfully rolled out
+deployment "simulator" successfully rolled out
+smoke: waiting for http://localhost:18080/health/ready
+smoke: waiting for telemetry of console-001
+smoke: waiting for the aggregate of console-001
+smoke: OK (console-001, 6423 readings aggregated)
+ROLLED BACK to revision 10
+##[error]Process completed with exit code 1.

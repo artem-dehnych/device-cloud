@@ -1,0 +1,20 @@
+# deploy.yml: first release
+# Run: https://github.com/artem-dehnych/device-cloud/actions/runs/52315181778
+# Excerpt of the job log; nothing else is edited.
+
+deploy: revisions before: api=none telemetry=none simulator=none
+deploy: applying tag 9eaa8ea287a95787b5a51aec3e4976b4074a66bd to namespace device-cloud (FAIL_READINESS=false)
+service/api created
+service/telemetry created
+deployment.apps/api created
+deployment.apps/simulator created
+deployment.apps/telemetry created
+Waiting for deployment "api" rollout to finish: 0 of 2 updated replicas are available...
+Waiting for deployment "api" rollout to finish: 1 of 2 updated replicas are available...
+deployment "api" successfully rolled out
+deployment "telemetry" successfully rolled out
+deployment "simulator" successfully rolled out
+smoke: waiting for http://localhost:18080/health/ready
+smoke: waiting for telemetry of console-001
+smoke: OK (console-001, 5 readings aggregated)
+deploy: RELEASED 9eaa8ea287a95787b5a51aec3e4976b4074a66bd
