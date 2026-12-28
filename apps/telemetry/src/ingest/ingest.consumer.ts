@@ -1,34 +1,67 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { AmqpConnectionManager, ChannelWrapper, connect } from 'amqp-connection-manager';
-import type { ConfirmChannel, ConsumeMessage } from 'amqplib';
+import type { ConfirmChannel, ConsumeMessage, Options } from 'amqplib';
 import { CONFIG } from '../config.js';
 import type { Config } from '../config.js';
-import { IngestOutcome, IngestService } from './ingest.service.js';
+import { ATTEMPTS_HEADER, attemptOf, IngestOutcome, IngestService } from './ingest.service.js';
 
 export const EXCHANGE = 'telemetry';
 export const QUEUE = 'telemetry.ingest';
 export const BINDING_KEY = 'device.*.telemetry';
+/** Messages that are invalid or could not be stored, for a person to inspect. */
+export const DLQ = 'telemetry.ingest.dlq';
+export const DEAD_LETTER_REASON_HEADER = 'x-dead-letter-reason';
 const PREFETCH = 10;
-/** Keeps a storage outage from turning redelivery into a busy loop. */
-const REQUEUE_DELAY_MS = 1000;
+/** Keeps a storage outage from turning retries into a busy loop. */
+const RETRY_DELAY_MS = 1000;
 
 export interface SettleChannel {
   ack(message: ConsumeMessage): void;
   nack(message: ConsumeMessage, allUpTo?: boolean, requeue?: boolean): void;
+  /** Resolves once the broker confirms the message, rejects if it does not. */
+  sendToQueue(queue: string, content: Buffer, options?: Options.Publish): Promise<boolean>;
 }
 
-export function settle(channel: SettleChannel, message: ConsumeMessage, outcome: IngestOutcome): void {
-  switch (outcome.action) {
-    case 'ack':
-      channel.ack(message);
-      return;
-    case 'reject':
-      channel.nack(message, false, false);
-      return;
-    case 'requeue':
-      channel.nack(message, false, true);
-      return;
+/** The properties of a delivery, with `headers` replaced, as options for publishing a copy. */
+function copyOptions(message: ConsumeMessage, headers: Record<string, unknown>): Options.Publish {
+  const { contentType, contentEncoding, correlationId, messageId, timestamp, type, appId, priority } =
+    message.properties;
+  return {
+    contentType,
+    contentEncoding,
+    correlationId,
+    messageId,
+    timestamp,
+    type,
+    appId,
+    priority,
+    persistent: true,
+    headers: { ...message.properties.headers, ...headers },
+  };
+}
+
+/**
+ * Carries out an outcome. A retry or dead-letter copy is published to its queue
+ * directly, and the original is acknowledged only once the broker confirms the copy:
+ * a crash in between can duplicate a message but never lose it. If the copy is not
+ * confirmed, the original goes back to the queue and the error is rethrown.
+ */
+export async function settle(channel: SettleChannel, message: ConsumeMessage, outcome: IngestOutcome): Promise<void> {
+  if (outcome.action === 'ack') {
+    channel.ack(message);
+    return;
   }
+  const [queue, headers] =
+    outcome.action === 'retry'
+      ? [QUEUE, { [ATTEMPTS_HEADER]: outcome.attempt }]
+      : [DLQ, { [DEAD_LETTER_REASON_HEADER]: outcome.reason }];
+  try {
+    await channel.sendToQueue(queue, message.content, copyOptions(message, headers));
+  } catch (error) {
+    channel.nack(message, false, true);
+    throw error;
+  }
+  channel.ack(message);
 }
 
 @Injectable()
@@ -57,6 +90,7 @@ export class IngestConsumer implements OnModuleInit, OnModuleDestroy {
         await channel.assertExchange(EXCHANGE, 'topic', { durable: true });
         await channel.assertQueue(QUEUE, { durable: true });
         await channel.bindQueue(QUEUE, EXCHANGE, BINDING_KEY);
+        await channel.assertQueue(DLQ, { durable: true });
       },
     });
     void this.channel
@@ -78,18 +112,19 @@ export class IngestConsumer implements OnModuleInit, OnModuleDestroy {
     if (!channel) {
       return;
     }
-    const outcome = await this.ingest.handle(message.content);
-    if (outcome.action === 'reject') {
-      this.logger.warn(`rejected message: ${outcome.reason}`);
+    const attempt = attemptOf(message.properties.headers);
+    const outcome = await this.ingest.handle(message.content, attempt);
+    if (outcome.action === 'dead-letter') {
+      this.logger.warn(`dead-lettering message: ${outcome.reason}`);
     }
-    if (outcome.action === 'requeue') {
-      this.logger.error(`could not store message, requeueing: ${outcome.reason}`);
-      await new Promise((resolve) => setTimeout(resolve, REQUEUE_DELAY_MS));
+    if (outcome.action === 'retry') {
+      this.logger.error(`could not store message on attempt ${attempt}, retrying: ${outcome.reason}`);
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
     }
     try {
-      settle(channel, message, outcome);
+      await settle(channel, message, outcome);
     } catch (error) {
-      // The channel closed while we were working; the broker redelivers unacked messages.
+      // The copy was not confirmed or the channel closed; the broker redelivers unacked messages.
       this.logger.warn(`could not settle message: ${(error as Error).message}`);
     }
   }
