@@ -75,6 +75,9 @@ jobs:
             echo "::group::$stack"
             terraform -chdir="$stack" init -backend=false -input=false
             terraform -chdir="$stack" validate
+            if [ -d "$stack/tests" ]; then
+              terraform -chdir="$stack" test
+            fi
             echo "::endgroup::"
           done
 
