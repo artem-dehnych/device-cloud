@@ -1,0 +1,97 @@
+# Builds the service images and releases them to the cluster. A release that
+# does not become healthy is rolled back by scripts/deploy.sh.
+#
+# Trust model. The deploy identity can be used only by this file on main, so
+# only merged, reviewed code is ever built and released. It can push images
+# and manage workloads; it cannot change the infrastructure.
+#
+# The cluster is created for a demo and destroyed afterwards. Without it this
+# workflow succeeds without doing anything.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/**
+      - proto/**
+      - k8s/**
+      - package-lock.json
+  workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: Release the current images with a failing readiness check, to show the rollback
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One release at a time, in order; a running release is never cancelled.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.AR_REPOSITORY }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.SA_DEPLOY }}
+
+      - name: Is there a cluster?
+        id: cluster
+        run: |
+          code=0
+          scripts/cluster-exists.sh "${{ vars.GCP_PROJECT_ID }}" "${{ vars.GCP_ZONE }}" "${{ vars.GKE_CLUSTER }}" || code=$?
+          case "$code" in
+            0) echo "exists=true" >> "$GITHUB_OUTPUT" ;;
+            3) echo "exists=false" >> "$GITHUB_OUTPUT"
+               echo "::notice::cluster is down, skipping deploy" ;;
+            *) exit 1 ;;
+          esac
+
+      - uses: google-github-actions/get-gke-credentials@3da1e46a907576cefaa90c484278bb5b259dd395 # v3.0.0
+        if: steps.cluster.outputs.exists == 'true'
+        with:
+          cluster_name: ${{ vars.GKE_CLUSTER }}
+          location: ${{ vars.GCP_ZONE }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Build and push the images
+        if: steps.cluster.outputs.exists == 'true' && !inputs.simulate_failure
+        run: |
+          set -euo pipefail
+          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+          build() { # <image name> <app directory>
+            docker build --file "apps/$2/Dockerfile" --tag "$REGISTRY/$1:$GITHUB_SHA" .
+            docker push "$REGISTRY/$1:$GITHUB_SHA"
+          }
+          build api api
+          build telemetry telemetry
+          build simulator device-simulator
+
+      - name: Release
+        if: steps.cluster.outputs.exists == 'true' && !inputs.simulate_failure
+        run: scripts/deploy.sh "$GITHUB_SHA"
+
+      # Nothing is built: the images that are running now are released again
+      # with a readiness check that can never pass.
+      - name: Release with a failing readiness check
+        if: steps.cluster.outputs.exists == 'true' && inputs.simulate_failure
+        run: |
+          set -euo pipefail
+          image="$(kubectl --namespace device-cloud get deployment api \
+            --output 'jsonpath={.spec.template.spec.containers[0].image}')"
+          scripts/deploy.sh "${image##*:}" --fail-readiness
