@@ -10,8 +10,11 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      # Replaced in place: two spot e2-medium nodes have no room for a
+      # surge pod of every service at once. While the pod restarts the
+      # readings wait in the queue, so none is lost.
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: telemetry

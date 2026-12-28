@@ -140,6 +140,8 @@ fi
 # --- the release is not healthy ---------------------------------------------
 echo "deploy: release $TAG is not healthy" >&2
 k get pods --output wide >&2 || true
+# Why a pod is not running: scheduling, image pulls, probes.
+k get events --field-selector type=Warning --sort-by=.lastTimestamp >&2 || true
 
 if [ -z "$BEFORE_api" ]; then
   echo "FIRST RELEASE FAILED: nothing to roll back to"
