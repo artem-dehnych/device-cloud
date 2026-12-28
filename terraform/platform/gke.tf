@@ -18,7 +18,15 @@ resource "google_container_cluster" "this" {
 
   # Pods authenticate to Google APIs as Kubernetes service accounts, not with keys.
   workload_identity_config {
-    workload_pool = "${var.project_id}.svc.cluster.local"
+    workload_pool = "${var.project_id}.svc.id.goog"
+  }
+
+  # Spelled out so the CA certificate the outputs read is part of the
+  # configuration (and so the plan says plainly: no client certificates).
+  master_auth {
+    client_certificate_config {
+      issue_client_certificate = false
+    }
   }
 
   # The cluster is created and destroyed for each demo run.
