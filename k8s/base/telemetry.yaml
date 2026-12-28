@@ -57,7 +57,9 @@ spec:
             periodSeconds: 10
           resources:
             requests:
-              cpu: 100m
+              # Two spot e2-medium nodes: GKE system pods hold most of the CPU
+              # requests, and a release needs room for a new pod beside the old.
+              cpu: 50m
               memory: 128Mi
             limits:
               memory: 256Mi
