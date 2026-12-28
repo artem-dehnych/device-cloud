@@ -4,7 +4,7 @@ import { Reflector } from '@nestjs/core';
 import { CONFIG } from '../config.js';
 import type { Config } from '../config.js';
 
-const IS_PUBLIC = 'isPublic';
+export const IS_PUBLIC = 'isPublic';
 
 /** Marks a controller or handler as reachable without an API key. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);

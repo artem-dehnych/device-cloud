@@ -8,6 +8,7 @@ import { DEVICE_STORE, DuplicateDeviceError } from '../src/devices/device-store.
 import type { DeviceStore } from '../src/devices/device-store.js';
 import type { Device } from '../src/devices/device.js';
 import { READINESS } from '../src/health/health.controller.js';
+import { RATE_LIMITER, RateLimiter } from '../src/rate-limit/rate-limiter.js';
 import { TELEMETRY_AGGREGATES, TELEMETRY_READER } from '../src/telemetry/telemetry.ports.js';
 import type { Reading, TelemetryAggregates, TelemetryReader } from '../src/telemetry/telemetry.ports.js';
 import { TelemetryUnavailableError } from '../src/telemetry/telemetry-grpc.client.js';
@@ -47,6 +48,7 @@ describe('api (HTTP)', () => {
   let limits: number[];
   let aggregates: TelemetryAggregates;
   let readings: Reading[];
+  let now: number;
 
   const registration = { deviceId: 'console-001', name: 'Living room console', firmwareVersion: '1.4.2' };
   const http = () => request(app.getHttpServer());
@@ -55,6 +57,7 @@ describe('api (HTTP)', () => {
   beforeEach(async () => {
     devices = new InMemoryDevices();
     limits = [];
+    now = 1_000_000;
     readings = [reading(3), reading(2)];
     aggregates = {
       aggregate: async (deviceId) => ({ deviceId, count: 3, avgTemperatureC: 45, minBatteryPct: 70, lastRecordedAt: '2026-11-30T10:00:04.000Z' }),
@@ -79,7 +82,10 @@ describe('api (HTTP)', () => {
       providers,
       exports: providers.map((provider) => provider.provide),
     };
-    const moduleRef = await Test.createTestingModule({ imports: [fakeInfrastructure, HttpModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [fakeInfrastructure, HttpModule] })
+      .overrideProvider(RATE_LIMITER)
+      .useValue(new RateLimiter(() => now))
+      .compile();
     app = moduleRef.createNestApplication();
     await app.init();
   });
@@ -200,6 +206,62 @@ describe('api (HTTP)', () => {
       aggregates = { aggregate: async () => { throw new TelemetryUnavailableError('down'); } };
       const response = await authed('get', '/devices/console-001/aggregate').expect(503);
       expect(response.body).toEqual({ message: 'telemetry service unavailable' });
+    });
+  });
+
+  describe('rate limit', () => {
+    const useUp = async (count: number) => {
+      for (let i = 0; i < count; i += 1) {
+        await authed('get', '/devices').expect(200);
+      }
+    };
+
+    it('answers 429 with Retry-After on the 61st request in a minute', async () => {
+      await useUp(60);
+      now += 15_500;
+      const response = await authed('get', '/devices').expect(429);
+      expect(response.body).toEqual({ message: 'rate limit exceeded' });
+      expect(response.headers['retry-after']).toBe('45');
+    });
+
+    it('counts every route that needs the key', async () => {
+      await authed('post', '/devices').send(registration).expect(201);
+      await useUp(59);
+      await authed('get', '/devices/console-001').expect(429);
+    });
+
+    it('serves the key again once the window rolls over', async () => {
+      await useUp(60);
+      await authed('get', '/devices').expect(429);
+      now += 60_000;
+      await useUp(60);
+      await authed('get', '/devices').expect(429);
+    });
+
+    it('never limits the health endpoints', async () => {
+      await useUp(60);
+      for (let i = 0; i < 5; i += 1) {
+        await http().get('/health/live').set('x-api-key', KEY).expect(200);
+        await http().get('/health/ready').set('x-api-key', KEY).expect(200);
+        await http().get('/health/live').expect(200);
+      }
+    });
+
+    it('does not count health requests against the key', async () => {
+      for (let i = 0; i < 10; i += 1) {
+        await http().get('/health/live').set('x-api-key', KEY).expect(200);
+      }
+      await useUp(60);
+    });
+
+    it('still answers 401 without a valid key, and does not count it', async () => {
+      for (let i = 0; i < 70; i += 1) {
+        await http().get('/devices').set('x-api-key', 'wrong').expect(401);
+      }
+      await http().get('/devices').expect(401);
+      await useUp(60);
+      await http().get('/devices').set('x-api-key', 'wrong').expect(401);
+      await http().get('/devices').expect(401);
     });
   });
 });
