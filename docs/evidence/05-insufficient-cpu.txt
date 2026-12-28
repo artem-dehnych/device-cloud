@@ -1,0 +1,27 @@
+# deploy.yml: a release that did not fit on the nodes, with the scheduler events
+# Run: https://github.com/artem-dehnych/device-cloud/actions/runs/52346776434
+# Excerpt of the job log; nothing else is edited.
+
+deploy: revisions before: api=5 telemetry=3 simulator=3
+deploy: applying tag f3e278bb4cb3708f43145dc472bff290dccf5545 to namespace device-cloud (FAIL_READINESS=false)
+error: deployment "api" exceeded its progress deadline
+deployment "telemetry" successfully rolled out
+deployment "simulator" successfully rolled out
+deploy: release f3e278bb4cb3708f43145dc472bff290dccf5545 is not healthy
+2m13s       Warning   FailedScheduling   pod/api-559d77b4b5-mq7d5         0/2 nodes are available: 2 Insufficient cpu. no new claims to deallocate, preemption: 0/2 nodes are available: 2 No preemption victims found for incoming pod.
+2m12s       Warning   FailedScheduling   pod/simulator-6bf964b4b9-t6h79   0/2 nodes are available: 2 Insufficient cpu. no new claims to deallocate, preemption: 0/2 nodes are available: 2 No preemption victims found for incoming pod.
+2m9s        Warning   FailedScheduling   pod/telemetry-64cf48d8b7-q2xvg   0/2 nodes are available: 2 Insufficient cpu. no new claims to deallocate, preemption: 0/2 nodes are available: 2 No preemption victims found for incoming pod.
+2m7s        Warning   Unhealthy          pod/api-559d77b4b5-mq7d5         Readiness probe failed: Get "http://10.20.0.17:3000/health/ready": dial tcp 10.20.0.17:3000: connect: connection refused
+2m1s        Warning   FailedScheduling   pod/api-559d77b4b5-wr7gp         0/2 nodes are available: 2 Insufficient cpu. no new claims to deallocate, preemption: 0/2 nodes are available: 2 No preemption victims found for incoming pod.
+117s        Warning   Unhealthy          pod/telemetry-64cf48d8b7-q2xvg   Readiness probe failed: Get "http://10.20.0.18:3001/health/ready": dial tcp 10.20.0.18:3001: connect: connection refused
+deploy: rolling back api to revision 5
+deploy: rolling back telemetry to revision 3
+deploy: rolling back simulator to revision 3
+deployment "api" successfully rolled out
+deployment "telemetry" successfully rolled out
+deployment "simulator" successfully rolled out
+smoke: waiting for http://localhost:18080/health/ready
+smoke: waiting for telemetry of console-001
+smoke: FAILED: aggregate returned 503: {"message":"telemetry service unavailable"}
+deploy: the previous release is not healthy either
+ROLLED BACK to revision 5, but it is NOT healthy

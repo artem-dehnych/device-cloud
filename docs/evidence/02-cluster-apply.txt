@@ -1,0 +1,17 @@
+# infra.yml: apply of the cluster stack (namespace, secrets, MongoDB, RabbitMQ)
+# Run: https://github.com/artem-dehnych/device-cloud/actions/runs/52312695883
+# Excerpt of the job log; nothing else is edited.
+
+infra: plan for cluster matches the approved one, applying
+random_password.api_key: Creation complete after 0s [id=none]
+random_password.rabbitmq: Creation complete after 0s [id=none]
+random_password.mongodb: Creation complete after 0s [id=none]
+kubernetes_namespace_v1.this: Creation complete after 0s [id=device-cloud]
+kubernetes_secret_v1.mongodb: Creation complete after 0s [id=device-cloud/mongodb-auth]
+kubernetes_secret_v1.rabbitmq: Creation complete after 0s [id=device-cloud/rabbitmq-auth]
+kubernetes_secret_v1.app: Creation complete after 0s [id=device-cloud/app-secrets]
+kubernetes_service_v1.mongodb: Creation complete after 0s [id=device-cloud/mongodb]
+kubernetes_service_v1.rabbitmq: Creation complete after 1s [id=device-cloud/rabbitmq]
+kubernetes_stateful_set_v1.mongodb: Creation complete after 46s [id=device-cloud/mongodb]
+kubernetes_stateful_set_v1.rabbitmq: Creation complete after 46s [id=device-cloud/rabbitmq]
+Apply complete! Resources: 11 added, 0 changed, 0 destroyed.
