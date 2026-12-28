@@ -142,6 +142,10 @@ echo "deploy: release $TAG is not healthy" >&2
 k get pods --output wide >&2 || true
 # Why a pod is not running: scheduling, image pulls, probes.
 k get events --field-selector type=Warning --sort-by=.lastTimestamp >&2 || true
+for name in api telemetry; do
+  echo "--- last log lines of $name" >&2
+  k logs "deployment/$name" --tail 30 >&2 || true
+done
 
 if [ -z "$BEFORE_api" ]; then
   echo "FIRST RELEASE FAILED: nothing to roll back to"

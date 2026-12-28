@@ -56,8 +56,15 @@ for _ in $(seq 1 15); do
 done
 [ "$found" = "yes" ] || fail "no telemetry for $DEVICE_ID after 30 s (last status $code: $(cat "$BODY_FILE"))"
 
-code="$(status -H "x-api-key: $API_KEY" "$BASE_URL/devices/$DEVICE_ID/aggregate")"
-[ "$code" = "200" ] || fail "aggregate returned $code: $(cat "$BODY_FILE")"
+# api is ready without telemetry (only this route degrades), so right after a
+# release its gRPC channel may still be reconnecting: retry for up to 60 s.
+echo "smoke: waiting for the aggregate of $DEVICE_ID"
+for _ in $(seq 1 30); do
+  code="$(status -H "x-api-key: $API_KEY" "$BASE_URL/devices/$DEVICE_ID/aggregate")"
+  [ "$code" = "503" ] || break
+  sleep 2
+done
+[ "$code" = "200" ] || fail "aggregate returned $code after 60 s: $(cat "$BODY_FILE")"
 count="$(grep -o '"count":[0-9]*' "$BODY_FILE" | cut -d: -f2 || true)"
 [ -n "$count" ] && [ "$count" -ge 1 ] || fail "aggregate count is '${count:-missing}', expected >= 1: $(cat "$BODY_FILE")"
 
