@@ -1,6 +1,7 @@
 # Guardrails that run on every pull request. None of these jobs holds a
 # credential: they are safe to run on any branch, including the agent's.
-# Jobs that need cloud access live in separate workflows that only run from main.
+# Jobs that need cloud access live in separate workflows: on main only, or after
+# the owner's approval.
 name: ci
 
 on:
