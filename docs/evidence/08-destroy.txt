@@ -1,0 +1,22 @@
+# infra.yml: destroy of both stacks, cluster first, each plan checked against the approved one
+# Run: https://github.com/artem-dehnych/device-cloud/actions/runs/53115652874
+# Excerpt of the job log; nothing else is edited.
+
+infra: plan for cluster matches the approved one, applying
+kubernetes_secret_v1.app: Destruction complete after 0s
+random_password.api_key: Destruction complete after 0s
+kubernetes_stateful_set_v1.mongodb: Destruction complete after 0s
+kubernetes_stateful_set_v1.rabbitmq: Destruction complete after 0s
+kubernetes_secret_v1.mongodb: Destruction complete after 0s
+random_password.mongodb: Destruction complete after 0s
+kubernetes_secret_v1.rabbitmq: Destruction complete after 0s
+random_password.rabbitmq: Destruction complete after 0s
+kubernetes_service_v1.mongodb: Destruction complete after 0s
+kubernetes_service_v1.rabbitmq: Destruction complete after 0s
+kubernetes_namespace_v1.this: Destruction complete after 44s
+infra: plan for platform matches the approved one, applying
+google_artifact_registry_repository.this: Destruction complete after 1s
+google_container_node_pool.spot: Destruction complete after 3m14s
+google_container_cluster.this: Destruction complete after 4m53s
+google_compute_subnetwork.this: Destruction complete after 22s
+google_compute_network.this: Destruction complete after 21s

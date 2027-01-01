@@ -1,7 +1,7 @@
 # Evidence from the first run on GKE
 
-Excerpts of the GitHub Actions logs from 2026-12-28, when the platform was
-created, released to and rolled back on a real GKE cluster. Each file names
+Excerpts of the GitHub Actions logs from 2026-12-28 to 2027-01-01, when the platform was
+created, released to, rolled back on and destroyed with a real GKE cluster. Each file names
 the run it comes from; the full logs are on the run pages.
 
 | File | What it shows |
@@ -12,5 +12,7 @@ the run it comes from; the full logs are on the run pages.
 | `04-rollback-demo.txt` | A release whose `api` pods never become ready is rolled back to the previous revision |
 | `05-insufficient-cpu.txt` | A release that did not fit on two `e2-medium` nodes, with the scheduler events that showed the cause (fixed in #17 and #18) |
 | `06-release-rate-limit.txt` | The release of the rate limit written by the agent (#15, #16) |
+| `07-release-dlq.txt` | The release of the dead-letter queue written by the agent (#20, #21) |
+| `08-destroy.txt` | `infra.yml` destroys both stacks, the cluster stack first |
 
 What went wrong on the way, and the fixes, are in #14, #17, #18 and #19.
