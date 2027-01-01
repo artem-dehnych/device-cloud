@@ -64,11 +64,29 @@ export async function settle(channel: SettleChannel, message: ConsumeMessage, ou
   channel.ack(message);
 }
 
+/**
+ * Settles on the channel that delivered the message. A delivery tag means nothing on
+ * another channel, and the connection manager's own ack() goes to whichever channel is
+ * open now. Once this channel has closed its calls fail, and the broker redelivers.
+ */
+function settleOn(channel: ConfirmChannel): SettleChannel {
+  return {
+    ack: (message) => channel.ack(message),
+    nack: (message, allUpTo, requeue) => channel.nack(message, allUpTo, requeue),
+    sendToQueue: (queue, content, options = {}) =>
+      new Promise((resolve, reject) => {
+        channel.sendToQueue(queue, content, options, (error: unknown) => (error ? reject(error) : resolve(true)));
+      }),
+  };
+}
+
 @Injectable()
 export class IngestConsumer implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(IngestConsumer.name);
   private connection?: AmqpConnectionManager;
   private channel?: ChannelWrapper;
+  /** The open channel. Replaced on every reconnect, before the new one delivers anything. */
+  private current?: SettleChannel;
 
   constructor(
     @Inject(CONFIG) private readonly config: Config,
@@ -91,6 +109,7 @@ export class IngestConsumer implements OnModuleInit, OnModuleDestroy {
         await channel.assertQueue(QUEUE, { durable: true });
         await channel.bindQueue(QUEUE, EXCHANGE, BINDING_KEY);
         await channel.assertQueue(DLQ, { durable: true });
+        this.current = settleOn(channel);
       },
     });
     void this.channel
@@ -108,7 +127,8 @@ export class IngestConsumer implements OnModuleInit, OnModuleDestroy {
   }
 
   private async onMessage(message: ConsumeMessage): Promise<void> {
-    const channel = this.channel;
+    // Read before the first await: this is still the channel that delivered the message.
+    const channel = this.current;
     if (!channel) {
       return;
     }

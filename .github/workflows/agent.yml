@@ -168,8 +168,11 @@ jobs:
           git switch -c "$BRANCH"
           git apply --index "$RESULT/change.patch"
 
-          # The agent may not change the pipeline or its own rules.
-          protected="$(git diff --cached --name-only | grep -E '^(\.github/|\.claude/|CLAUDE\.md$)' || true)"
+          # The agent may not change the pipeline or its own rules, at any
+          # depth. --no-renames lists the old path of a moved file too; -z
+          # keeps git from quoting unusual names, which would hide them.
+          changed="$(git diff --cached --name-only --no-renames -z | tr '\0' '\n')"
+          protected="$(grep -iE '^\.github(/|$)|(^|/)\.claude(/|$)|(^|/)CLAUDE(\.local)?\.md$' <<<"$changed" || true)"
           if [ -n "$protected" ]; then
             { echo "The agent changed files it is not allowed to change, so nothing was pushed:"; echo; echo '```'; echo "$protected"; echo '```'; } > "$msg"
             say; exit 1

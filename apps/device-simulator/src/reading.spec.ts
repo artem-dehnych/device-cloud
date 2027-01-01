@@ -57,7 +57,8 @@ describe('nextReading', () => {
   it('moves the temperature by at most one degree per step', () => {
     const readings = walk(300, Math.random);
     for (let i = 1; i < readings.length; i += 1) {
-      expect(Math.abs(readings[i].temperatureC - readings[i - 1].temperatureC)).toBeLessThanOrEqual(1);
+      // 52.3 - 51.3 is slightly more than 1 in floating point.
+      expect(Math.abs(readings[i].temperatureC - readings[i - 1].temperatureC)).toBeLessThanOrEqual(1 + 1e-9);
     }
   });
 });
