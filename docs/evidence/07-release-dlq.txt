@@ -1,0 +1,23 @@
+# deploy.yml: release of the dead-letter queue written by the agent (#20, #21)
+# Run: https://github.com/artem-dehnych/device-cloud/actions/runs/52497253909
+# Excerpt of the job log; nothing else is edited.
+
+deploy: revisions before: api=12 telemetry=8 simulator=8
+deploy: applying tag d0b61869130cb14acfaee3265940258ab0a62c89 to namespace device-cloud (FAIL_READINESS=false)
+deployment.apps/api configured
+deployment.apps/simulator configured
+deployment.apps/telemetry configured
+Waiting for deployment "api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "api" rollout to finish: 1 old replicas are pending termination...
+deployment "api" successfully rolled out
+deployment "telemetry" successfully rolled out
+deployment "simulator" successfully rolled out
+smoke: waiting for http://localhost:18080/health/ready
+smoke: waiting for telemetry of console-001
+smoke: waiting for the aggregate of console-001
+smoke: OK (console-001, 35274 readings aggregated)
+deploy: RELEASED d0b61869130cb14acfaee3265940258ab0a62c89
