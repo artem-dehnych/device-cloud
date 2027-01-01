@@ -66,7 +66,8 @@ In addition, a pull request needs a code owner's approval. An approval from a bo
 |---|---|---|---|
 | Write application code | proposes a patch | | approves it |
 | Change `.github/`, `.claude/`, `CLAUDE.md` | no, the patch is discarded | | yes |
-| Change `terraform/`, `k8s/` | forbidden by its rules; a patch would still need approval | | yes |
+| Change `terraform/`, `k8s/` | forbidden by its rules, not by code; a patch would still need approval | | yes |
+| Change `scripts/`, which the release and infrastructure jobs run | can propose it; nothing but the review stops a bad change | | approves it |
 | Merge into `main` | no | no | yes |
 | Read the infrastructure (`terraform plan`) | no | yes, after approval | |
 | Release to the cluster | no | yes, from `main` only | |
@@ -87,9 +88,9 @@ The device page is at <http://localhost:3100>, the RabbitMQ console at <http://l
 
 ## Limits
 
-- **One human.** GitHub does not let me approve my own pull requests, so mine skip the approval rule, never the checks. The agent's pull requests cannot be merged without an approval.
+- **One human.** GitHub does not let me approve my own pull requests, so mine skip the approval rule, never the checks. Nothing merges without my account: the agent's pull requests need my approval, and only an administrator, which is me, can skip that.
 - **Not all code here is the agent's.** The platform, the infrastructure and the pipeline were written with Claude Code in an interactive session on my machine. That session works with my GitHub account, and I have let it merge its own pull requests once the checks are green. "The agent" on this page always means the one that runs in GitHub Actions: pull requests #8, #16 and #21, each approved by me.
 - **No independent AI review.** A Gemini review of each pull request was designed and its identity exists in Terraform, but the workflow is not built: Gemini models are not available to a trial billing account.
 - **The agent's job has internet access and holds a Claude subscription token.** A company should use its own API credentials and restrict outgoing traffic.
-- **Demo-grade platform.** One shared API key, one replica of each database, no TLS, no backups, no monitoring. The rate limit is counted per `api` pod, so two pods allow twice the limit.
+- **Demo-grade platform.** One shared API key, one replica of each database, no TLS, no backups, no monitoring. The rate limit is counted per `api` pod, so two pods allow twice the limit. The device page makes one request per device plus one, so reloading it uses up the same limit.
 - **`web` is not deployed.** It runs in Docker Compose only.

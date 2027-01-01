@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end check of a running platform: a device can be registered, the
-# simulator's telemetry reaches the API, and the API rejects unauthenticated calls.
+# End-to-end check of a running platform: a device can be registered, new
+# telemetry from the simulator reaches the API (readings stored before this run
+# do not count), and the API rejects unauthenticated calls.
 #
 # Usage: scripts/smoke.sh <base-url> <api-key>
 set -euo pipefail
@@ -44,17 +45,31 @@ code="$(status -X POST "$BASE_URL/devices" \
   -d "{\"deviceId\":\"$DEVICE_ID\",\"name\":\"Smoke test console\",\"firmwareVersion\":\"1.4.2\"}")"
 [ "$code" = "201" ] || [ "$code" = "409" ] || fail "registering $DEVICE_ID returned $code: $(cat "$BODY_FILE")"
 
-echo "smoke: waiting for telemetry of $DEVICE_ID"
+# Sets $newest to the time of the newest stored reading, empty if there is none.
+newest=""
+read_newest() {
+  code="$(status -H "x-api-key: $API_KEY" "$BASE_URL/devices/$DEVICE_ID/telemetry?limit=1")"
+  newest=""
+  if [ "$code" = "200" ]; then
+    newest="$(grep -o '"recordedAt":"[^"]*"' "$BODY_FILE" | head -1 | cut -d'"' -f4 || true)"
+  fi
+}
+
+# The database outlives a release, so old readings prove nothing about it.
+read_newest
+[ "$code" = "200" ] || fail "reading telemetry of $DEVICE_ID returned $code: $(cat "$BODY_FILE")"
+before="$newest"
+echo "smoke: waiting for telemetry of $DEVICE_ID newer than ${before:-none}"
 found=no
 for _ in $(seq 1 15); do
-  code="$(status -H "x-api-key: $API_KEY" "$BASE_URL/devices/$DEVICE_ID/telemetry?limit=1")"
-  if [ "$code" = "200" ] && grep -q '"recordedAt"' "$BODY_FILE"; then
+  sleep 2
+  read_newest
+  if [ -n "$newest" ] && [ "$newest" != "$before" ]; then
     found=yes
     break
   fi
-  sleep 2
 done
-[ "$found" = "yes" ] || fail "no telemetry for $DEVICE_ID after 30 s (last status $code: $(cat "$BODY_FILE"))"
+[ "$found" = "yes" ] || fail "no new telemetry for $DEVICE_ID after 30 s (last status $code: $(cat "$BODY_FILE"))"
 
 # api is ready without telemetry (only this route degrades), so right after a
 # release its gRPC channel may still be reconnecting: retry for up to 60 s.

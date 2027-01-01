@@ -12,26 +12,30 @@ Messages arrive on the topic exchange `telemetry` with the key
 
 - Message shape and limits: `apps/telemetry/src/ingest/telemetry-message.ts`
   (`parseTelemetryMessage`). This is the only place that validates a message.
-- Decision per message: `ingest.service.ts` returns `ack`, `reject` or `requeue`.
+- Decision per message: `ingest.service.ts` returns `ack`, `retry` or `dead-letter`.
 - Talking to the broker: `ingest.consumer.ts` (`settle`). Keep it free of rules.
 - Storage: `apps/telemetry/src/storage`.
 
-## The three outcomes, which must stay true
+## The outcomes, which must stay true
 
 | Situation | Outcome |
 |---|---|
 | Valid and stored | `ack` |
-| Invalid message | `reject`, not requeued: it would fail forever |
-| Storage failed | `requeue`: the message is fine, the database is not |
+| Invalid message | `dead-letter` at once: it would fail forever |
+| Storage failed, attempts left | `retry`: a copy goes back to the queue with the next `x-attempts` |
+| Storage failed `MAX_ATTEMPTS` times | `dead-letter`, with the reason in `x-dead-letter-reason` |
 
-A handler never throws. An exception here would drop the channel.
+The original is acknowledged only after the broker confirms the copy, and always
+on the channel that delivered it: after a reconnect its delivery tag belongs to
+another message. A handler never throws.
 
 ## Tests you must write first
 
 - `telemetry-message.spec.ts`: the new field or limit, with its boundary values
   and a case just outside each boundary.
 - `ingest.service.spec.ts`: the outcome for the new situation.
-- `ingest.consumer.spec.ts` only if the ack/nack calls themselves change.
+- `ingest.consumer.spec.ts` only if the ack/nack calls themselves change, and
+  `ingest.consumer.reconnect.spec.ts` if the channel handling does.
 
 ## A change to the message shape touches more than the consumer
 
@@ -43,6 +47,6 @@ sending the old shape.
 
 ## Common mistakes
 
-- Requeueing an invalid message, which creates an endless redelivery loop.
+- Retrying an invalid message, or retrying without a limit.
 - Making a new field required and so rejecting every existing device.
 - Changing the queue or exchange name: the deployed simulator still uses the old one.
