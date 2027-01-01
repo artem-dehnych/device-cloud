@@ -110,6 +110,16 @@ resource "google_storage_bucket_iam_member" "infra_writes_state" {
   member = google_service_account.workflow["infra"].member
 }
 
+# GCP gives every project viewer read access to the objects of a new bucket,
+# and the plan identity is a project viewer. The cluster stack's state holds
+# passwords, so there that default is replaced: this binding is authoritative
+# for the role and leaves only the project owners in it.
+resource "google_storage_bucket_iam_binding" "cluster_state_readers" {
+  bucket  = google_storage_bucket.tfstate["cluster"].name
+  role    = "roles/storage.legacyObjectReader"
+  members = ["projectOwner:${var.project_id}"]
+}
+
 # Identity of the GKE nodes. Created here, not in the platform stack, so the
 # identity that applies the platform stack does not need to manage IAM.
 resource "google_service_account" "gke_nodes" {
