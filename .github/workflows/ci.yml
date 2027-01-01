@@ -43,6 +43,13 @@ jobs:
         run: docker compose up -d --build --wait --wait-timeout 180
       - name: Smoke test
         run: ./scripts/smoke.sh http://localhost:3000 local-dev-key
+      - name: The devices page shows telemetry and does not leak the API key
+        run: |
+          page="$(curl --fail --silent --show-error --max-time 20 http://localhost:3100)"
+          grep -q 'console-001' <<<"$page"
+          grep -q 'Online' <<<"$page"
+          if grep -q 'local-dev-key' <<<"$page"; then echo "the API key is in the page" >&2; exit 1; fi
+          docker compose exec -T web sh -c '! grep -r local-dev-key apps/web/.next'
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color --tail 200
