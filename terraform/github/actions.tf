@@ -80,7 +80,8 @@ resource "github_actions_secret" "billing_account_id" {
 # to approve pull requests; the main-approval ruleset closes that by counting
 # only a code owner's approval. Tokens stay read-only unless a job asks for more.
 resource "github_workflow_repository_permissions" "this" {
-  repository                       = github_repository.this.name
-  default_workflow_permissions     = "read"
-  can_approve_pull_request_reviews = true
+  repository                   = github_repository.this.name
+  default_workflow_permissions = "read"
+  # Never on without the ruleset that makes a workflow's approval worthless.
+  can_approve_pull_request_reviews = var.enable_rulesets
 }
